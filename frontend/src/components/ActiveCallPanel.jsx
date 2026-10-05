@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
+import { Maximize2, Mic, MicOff, Minimize2, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
 
 // Mount the media elements together with their effects, even if streams arrived
 // before React committed the call panel. Only the audio element plays sound.
@@ -8,6 +8,7 @@ function CallMedia({ activeCall, localStream, remoteStream, onEndCall, onToggleM
   const remoteVideoRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const isAudioOnly = activeCall.type === "audio";
 
   useEffect(() => {
@@ -58,7 +59,7 @@ function CallMedia({ activeCall, localStream, remoteStream, onEndCall, onToggleM
   }
 
   return (
-    <section className="call-panel glass-card" aria-label={`${isAudioOnly ? "Voice" : "Video"} call with ${activeCall.label}`}>
+    <section className={`call-panel glass-card ${isAudioOnly ? "voice-call-panel" : "video-call-panel"}${expanded ? " is-expanded" : ""}`} aria-label={`${isAudioOnly ? "Voice" : "Video"} call with ${activeCall.label}`}>
       <div className={`call-videos ${isAudioOnly ? "audio-only" : ""}`}>
         {isAudioOnly ? (
           <div className="audio-call-stage">
@@ -70,17 +71,22 @@ function CallMedia({ activeCall, localStream, remoteStream, onEndCall, onToggleM
           <>
             <video ref={remoteVideoRef} autoPlay playsInline muted className="remote-video" />
             <video ref={localVideoRef} autoPlay playsInline muted className={`local-video ${activeCall.videoOff ? "hidden" : ""}`} />
+            <button type="button" className="icon-button call-size-toggle" onClick={() => setExpanded((value) => !value)}
+              title={expanded ? "Restore video size" : "Expand video"}
+              aria-label={expanded ? "Restore video size" : "Expand video"} aria-pressed={expanded}>
+              {expanded ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
+            </button>
           </>
         )}
         <audio ref={remoteAudioRef} autoPlay playsInline />
       </div>
       {playbackBlocked ? (
-        <button type="button" className="secondary-button" onClick={enableSound}>
+        <button type="button" className="secondary-button call-enable-audio" onClick={enableSound}>
           <Volume2 size={18} /> Tap to enable call audio
         </button>
       ) : null}
       <div className="call-footer">
-        <div>
+        <div className="call-details">
           <strong>{activeCall.label}</strong>
           <p role="status">{activeCall.status}{activeCall.muted ? " | Mic muted" : ""}{activeCall.cameraUnavailable ? " | Camera disconnected" : activeCall.videoOff ? " | Camera off" : ""}</p>
         </div>
