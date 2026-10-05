@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import api from "../lib/api";
 import { createSocket } from "../lib/socket";
+import { CallSession } from "../lib/callSession";
 import { useAuth } from "../contexts/AuthContext";
 import Sidebar from "../components/Sidebar";
 import ChatHeader from "../components/ChatHeader";
@@ -24,12 +25,7 @@ const SOCKET_EVENTS = {
   MESSAGE_REACTION: "message:reaction",
   MESSAGE_SEEN: "message:seen",
   TYPING_START: "typing:start",
-  TYPING_STOP: "typing:stop",
-  CALL_RING: "call:ring",
-  CALL_OFFER: "call:offer",
-  CALL_ANSWER: "call:answer",
-  CALL_ICE: "call:ice-candidate",
-  CALL_END: "call:end"
+  TYPING_STOP: "typing:stop"
 };
 
 function toAbsoluteUrl(url) {
@@ -151,21 +147,10 @@ export default function ChatPage() {
   const [statusMessage, setStatusMessage] = useState("");
   const [statusError, setStatusError] = useState("");
   const [typingByConversation, setTypingByConversation] = useState({});
-  const [incomingCall, setIncomingCall] = useState(null);
-  const [activeCall, setActiveCall] = useState(null);
-  const [localMediaStream, setLocalMediaStream] = useState(null);
-  const [remoteMediaStream, setRemoteMediaStream] = useState(null);
+  const [{ activeCall, incomingCall, localStream: localMediaStream, remoteStream: remoteMediaStream }, setCallState] = useState({});
   const [socketConnected, setSocketConnected] = useState(false);
-
   const socketRef = useRef(null);
-  const peerRef = useRef(null);
-  const localStreamRef = useRef(null);
-  const localVideoRef = useRef(null);
-  const remoteVideoRef = useRef(null);
-  const remoteAudioRef = useRef(null);
-  const pendingOfferRef = useRef(null);
-  const pendingCallerRef = useRef(null);
-  const pendingIceCandidatesRef = useRef([]);
+  const callSessionRef = useRef(null);
   const activeConversationRef = useRef(null);
 
   useEffect(() => {
@@ -285,42 +270,6 @@ export default function ChatPage() {
     loadMessages(activeConversation._id).then(() => markSeen(activeConversation._id));
   }, [activeConversation?._id, loadMessages, markSeen]);
 
-  const cleanupCall = useCallback(() => {
-    peerRef.current?.close();
-    peerRef.current = null;
-
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop());
-      localStreamRef.current = null;
-    }
-
-    if (localVideoRef.current) localVideoRef.current.srcObject = null;
-    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
-    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
-
-    setLocalMediaStream(null);
-    setRemoteMediaStream(null);
-    setActiveCall(null);
-    setIncomingCall(null);
-    pendingOfferRef.current = null;
-    pendingCallerRef.current = null;
-    pendingIceCandidatesRef.current = [];
-  }, []);
-
-  async function flushPendingIceCandidates(peer) {
-    if (!peer || !pendingIceCandidatesRef.current.length) return;
-
-    const candidates = pendingIceCandidatesRef.current;
-    pendingIceCandidatesRef.current = [];
-
-    for (const candidate of candidates) {
-      try {
-        await peer.addIceCandidate(candidate);
-      } catch (error) {
-        console.error("Queued ICE candidate add failed:", error);
-      }
-    }
-  }
   const attachSocketListeners = useCallback((socket) => {
     const refreshAfterConnect = () => {
       loadConversations();
@@ -451,59 +400,12 @@ export default function ChatPage() {
         [conversationId]: (prev[conversationId] || []).filter((entry) => entry._id !== userId)
       }));
     });
-
-    socket.on(SOCKET_EVENTS.CALL_RING, (payload) => {
-      setIncomingCall({ ...payload, offerReady: Boolean(pendingOfferRef.current) });
-      pendingCallerRef.current = payload.from?._id;
-    });
-
-    socket.on(SOCKET_EVENTS.CALL_OFFER, async ({ conversationId, fromUserId, offer, callType = "video" }) => {
-      pendingOfferRef.current = { conversationId, fromUserId, offer };
-      pendingCallerRef.current = fromUserId;
-      setIncomingCall((prev) => {
-        if (prev && String(prev.conversationId) === String(conversationId)) {
-          return { ...prev, callType: prev.callType || callType, offerReady: true };
-        }
-        return {
-          conversationId,
-          callType,
-          offerReady: true,
-          from: {
-            _id: fromUserId,
-            displayName: "Incoming call",
-            username: "caller"
-          }
-        };
-      });
-    });
-
-    socket.on(SOCKET_EVENTS.CALL_ANSWER, async ({ answer }) => {
-      if (!peerRef.current) return;
-      await peerRef.current.setRemoteDescription(answer);
-      await flushPendingIceCandidates(peerRef.current);
-    });
-
-    socket.on(SOCKET_EVENTS.CALL_ICE, async ({ candidate }) => {
-      if (!candidate) return;
-      if (!peerRef.current || !peerRef.current.remoteDescription) {
-        pendingIceCandidatesRef.current.push(candidate);
-        return;
-      }
-      try {
-        await peerRef.current.addIceCandidate(candidate);
-      } catch (error) {
-        console.error("ICE candidate add failed:", error);
-      }
-    });
-
-    socket.on(SOCKET_EVENTS.CALL_END, () => {
-      cleanupCall();
-    });
-  }, [cleanupCall, loadConversations, loadMessages, markSeen, profile]);
+  }, [loadConversations, loadMessages, markSeen, profile]);
 
   useEffect(() => {
     let mounted = true;
     let socket;
+    let callSession;
 
     async function connect() {
       if (!profile?._id) return;
@@ -513,12 +415,23 @@ export default function ChatPage() {
       socket = createSocket(token);
       socketRef.current = socket;
       attachSocketListeners(socket);
+      callSession = new CallSession({
+        socket,
+        getConfiguration: async () => (await api.get("/calls/ice-servers")).data.data,
+        onChange: setCallState,
+        onError: setStatusError,
+        onNotice: setStatusMessage
+      });
+      callSessionRef.current = callSession;
     }
 
     connect();
 
     return () => {
       mounted = false;
+      callSession?.dispose();
+      if (callSessionRef.current === callSession) callSessionRef.current = null;
+      if (socketRef.current === socket) socketRef.current = null;
       if (socket) {
         socket.removeAllListeners();
         socket.disconnect();
@@ -763,176 +676,18 @@ export default function ChatPage() {
     socketRef.current?.emit("typing:stop", { conversationId: activeConversation._id });
   }
 
-  function buildPeer(targetUserId, conversationId) {
-    const peer = new RTCPeerConnection({
-      iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }]
-    });
-
-    peer.ontrack = (event) => {
-      const streamWithTracks =
-        event.streams?.find((stream) => stream.getTracks().length > 0) || null;
-
-      if (streamWithTracks) {
-        setRemoteMediaStream(streamWithTracks);
-        if (remoteVideoRef.current) remoteVideoRef.current.srcObject = streamWithTracks;
-        if (remoteAudioRef.current) remoteAudioRef.current.srcObject = streamWithTracks;
-        return;
-      }
-
-      if (!event.track) return;
-      setRemoteMediaStream((prev) => {
-        const existingTracks = prev ? prev.getTracks().filter((track) => track.id !== event.track.id) : [];
-        const nextStream = new MediaStream([...existingTracks, event.track]);
-        if (remoteVideoRef.current) remoteVideoRef.current.srcObject = nextStream;
-        if (remoteAudioRef.current) remoteAudioRef.current.srcObject = nextStream;
-        return nextStream;
-      });
-    };
-
-    peer.onconnectionstatechange = () => {
-      const state = peer.connectionState;
-      if (state === "connected") {
-        setActiveCall((prev) => (prev ? { ...prev, status: "Connected" } : prev));
-      }
-      if (["failed", "disconnected", "closed"].includes(state)) {
-        setActiveCall((prev) => (prev ? { ...prev, status: "Reconnecting" } : prev));
-      }
-    };
-
-    peer.onicecandidate = (event) => {
-      if (!event.candidate) return;
-      socketRef.current?.emit("call:ice-candidate", {
-        conversationId,
-        targetUserId,
-        candidate: event.candidate
-      });
-    };
-
-    peerRef.current = peer;
-    return peer;
-  }
-
-  async function attachLocalStream(type) {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: type === "video"
-    });
-
-    localStreamRef.current = stream;
-    setLocalMediaStream(stream);
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = stream;
-    }
-    return stream;
-  }
-
-  async function startCall(type) {
+  function startCall(type) {
     if (!activeConversation || activeConversation.type !== "direct") return;
-
-    try {
-      const otherUser = getOtherParticipant(activeConversation, profile?._id);
-      if (!otherUser?._id) return;
-
-      const stream = await attachLocalStream(type);
-      const peer = buildPeer(otherUser._id, activeConversation._id);
-
-      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
-
-      const offer = await peer.createOffer();
-      await peer.setLocalDescription(offer);
-
-      socketRef.current?.emit("call:ring", {
-        conversationId: activeConversation._id,
-        callType: type
-      });
-
-      socketRef.current?.emit("call:offer", {
-        conversationId: activeConversation._id,
-        targetUserId: otherUser._id,
-        offer,
-        callType: type
-      });
-
-      setActiveCall({
-        type,
-        conversationId: activeConversation._id,
-        targetUserId: otherUser._id,
-        label: otherUser.displayName || otherUser.username || "Call",
-        status: "Ringing"
-      });
-    } catch (error) {
-      setStatusError(`Call failed: ${normalizeError(error)}`);
-      cleanupCall();
-    }
-  }
-
-  async function acceptIncomingCall() {
-    try {
-      const incoming = incomingCall;
-      const pending = pendingOfferRef.current;
-      if (!incoming) return;
-      if (!pending) {
-        setStatusError("Call is still connecting. Please try again in a moment.");
-        return;
-      }
-
-      const stream = await attachLocalStream(incoming.callType || "video");
-      const peer = buildPeer(pending.fromUserId, pending.conversationId);
-
-      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
-      await peer.setRemoteDescription(pending.offer);
-      await flushPendingIceCandidates(peer);
-
-      const answer = await peer.createAnswer();
-      await peer.setLocalDescription(answer);
-
-      socketRef.current?.emit("call:answer", {
-        conversationId: pending.conversationId,
-        targetUserId: pending.fromUserId,
-        answer
-      });
-
-      setActiveCall({
-        type: incoming.callType || "video",
-        conversationId: pending.conversationId,
-        targetUserId: pending.fromUserId,
-        label: incoming.from?.displayName || incoming.from?.username || "Call",
-        status: "Connected"
-      });
-
-      setIncomingCall(null);
-    } catch (error) {
-      setStatusError(`Could not accept call: ${normalizeError(error)}`);
-      cleanupCall();
-    }
-  }
-
-  function declineIncomingCall() {
-    if (incomingCall?.conversationId) {
-      socketRef.current?.emit("call:end", { conversationId: incomingCall.conversationId });
-    }
-    cleanupCall();
-  }
-
-  function endCurrentCall() {
-    if (activeCall?.conversationId) {
-      socketRef.current?.emit("call:end", { conversationId: activeCall.conversationId });
-    }
-    cleanupCall();
-  }
-
-  function toggleMute() {
-    const audioTrack = localStreamRef.current?.getAudioTracks?.()[0];
-    if (audioTrack) {
-      audioTrack.enabled = !audioTrack.enabled;
-    }
-  }
-
-  function toggleVideo() {
-    const videoTrack = localStreamRef.current?.getVideoTracks?.()[0];
-    if (videoTrack) {
-      videoTrack.enabled = !videoTrack.enabled;
-    }
+    const otherUser = getOtherParticipant(activeConversation, profile?._id);
+    if (!otherUser?._id) return;
+    setStatusError("");
+    setStatusMessage("");
+    callSessionRef.current?.start({
+      type,
+      conversationId: activeConversation._id,
+      targetUserId: otherUser._id,
+      label: otherUser.displayName || otherUser.username || "Call"
+    });
   }
 
   const emptyState = (
@@ -975,6 +730,7 @@ export default function ChatPage() {
             socketConnected={socketConnected}
             onOpenProfile={() => setInfoOpen(true)}
             onStartCall={startCall}
+            callBusy={Boolean(activeCall || incomingCall)}
             onToggleSidebar={() => setMobileSidebarOpen(true)}
           />
 
@@ -1090,21 +846,18 @@ export default function ChatPage() {
 
       <IncomingCallModal
         call={incomingCall}
-        onAccept={acceptIncomingCall}
-        onDecline={declineIncomingCall}
+        onAccept={() => callSessionRef.current?.accept()}
+        onDecline={() => callSessionRef.current?.end("declined")}
         acceptDisabled={!incomingCall?.offerReady}
       />
 
       <ActiveCallPanel
         activeCall={activeCall}
-        localVideoRef={localVideoRef}
-        remoteVideoRef={remoteVideoRef}
-        remoteAudioRef={remoteAudioRef}
         localStream={localMediaStream}
         remoteStream={remoteMediaStream}
-        onEndCall={endCurrentCall}
-        onToggleMute={toggleMute}
-        onToggleVideo={toggleVideo}
+        onEndCall={() => callSessionRef.current?.end()}
+        onToggleMute={() => callSessionRef.current?.toggle("audio")}
+        onToggleVideo={() => callSessionRef.current?.toggle("video")}
       />
     </div>
   );

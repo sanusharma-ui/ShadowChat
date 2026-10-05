@@ -32,6 +32,12 @@ const env = {
   firebaseClientEmail: process.env.FIREBASE_CLIENT_EMAIL || "",
   firebasePrivateKey: (process.env.FIREBASE_PRIVATE_KEY || "").replace(/\\n/g, "\n"),
   checkRevokedTokens: toBool(process.env.FIREBASE_CHECK_REVOKED, false),
+  turn: {
+    urls: csv(process.env.TURN_URLS || ""),
+    username: process.env.TURN_USERNAME || "",
+    credential: process.env.TURN_CREDENTIAL || "",
+    sharedSecret: process.env.TURN_SHARED_SECRET || ""
+  },
   smtp: {
     host: process.env.SMTP_HOST || "",
     port: toInt(process.env.SMTP_PORT, 587),

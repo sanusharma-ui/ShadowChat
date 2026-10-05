@@ -1,4 +1,5 @@
 const { Server } = require("socket.io");
+const { createCallSignaling } = require("./calls");
 const { getAuth } = require("../config/firebase");
 const env = require("../config/env");
 const { syncUserFromFirebase } = require("../services/auth.service");
@@ -12,12 +13,7 @@ const {
   MESSAGE_SEEN,
   PRESENCE_UPDATE,
   TYPING_START,
-  TYPING_STOP,
-  CALL_RING,
-  CALL_OFFER,
-  CALL_ANSWER,
-  CALL_ICE,
-  CALL_END
+  TYPING_STOP
 } = require("../constants/events");
 const {
   ensureParticipant,
@@ -65,10 +61,11 @@ function buildSocketError(message, details) {
   };
 }
 
-async function setupSocket(io, socket) {
+async function setupSocket(io, socket, registerCalls) {
   const user = socket.data.user;
   const userRoom = roomForUser(user._id);
   socket.join(userRoom);
+  registerCalls(socket);
 
   const conversationIds = await getUserConversationIds(user._id);
   conversationIds.forEach((conversationId) => socket.join(roomForConversation(conversationId)));
@@ -217,87 +214,6 @@ async function setupSocket(io, socket) {
     }
   });
 
-  socket.on(CALL_RING, async ({ conversationId, callType = "video" }, ack) => {
-    try {
-      await ensureParticipant(conversationId, user._id);
-      const participantIds = await getConversationParticipants(conversationId);
-      participantIds
-        .filter((participantId) => participantId !== String(user._id))
-        .forEach((participantId) => {
-          io.to(roomForUser(participantId)).emit(CALL_RING, {
-            conversationId,
-            callType,
-            from: {
-              _id: String(user._id),
-              displayName: user.displayName,
-              username: user.username,
-              avatarUrl: user.avatarUrl
-            }
-          });
-        });
-
-      if (typeof ack === "function") ack({ success: true });
-    } catch (error) {
-      if (typeof ack === "function") ack(buildSocketError(error.message));
-    }
-  });
-
-  socket.on(CALL_OFFER, async ({ conversationId, targetUserId, offer, callType = "video" }, ack) => {
-    try {
-      await ensureParticipant(conversationId, user._id);
-      io.to(roomForUser(targetUserId)).emit(CALL_OFFER, {
-        conversationId,
-        fromUserId: String(user._id),
-        offer,
-        callType
-      });
-      if (typeof ack === "function") ack({ success: true });
-    } catch (error) {
-      if (typeof ack === "function") ack(buildSocketError(error.message));
-    }
-  });
-
-  socket.on(CALL_ANSWER, async ({ conversationId, targetUserId, answer }, ack) => {
-    try {
-      await ensureParticipant(conversationId, user._id);
-      io.to(roomForUser(targetUserId)).emit(CALL_ANSWER, {
-        conversationId,
-        fromUserId: String(user._id),
-        answer
-      });
-      if (typeof ack === "function") ack({ success: true });
-    } catch (error) {
-      if (typeof ack === "function") ack(buildSocketError(error.message));
-    }
-  });
-
-  socket.on(CALL_ICE, async ({ conversationId, targetUserId, candidate }, ack) => {
-    try {
-      await ensureParticipant(conversationId, user._id);
-      io.to(roomForUser(targetUserId)).emit(CALL_ICE, {
-        conversationId,
-        fromUserId: String(user._id),
-        candidate
-      });
-      if (typeof ack === "function") ack({ success: true });
-    } catch (error) {
-      if (typeof ack === "function") ack(buildSocketError(error.message));
-    }
-  });
-
-  socket.on(CALL_END, async ({ conversationId }, ack) => {
-    try {
-      await ensureParticipant(conversationId, user._id);
-      socket.to(roomForConversation(conversationId)).emit(CALL_END, {
-        conversationId,
-        userId: String(user._id)
-      });
-      if (typeof ack === "function") ack({ success: true });
-    } catch (error) {
-      if (typeof ack === "function") ack(buildSocketError(error.message));
-    }
-  });
-
   socket.on("disconnect", async () => {
     try {
       setTimeout(async () => {
@@ -362,9 +278,11 @@ function initSocketServer(httpServer) {
     }
   });
 
+  const registerCalls = createCallSignaling({ io, ensureParticipant });
+
   io.on("connection", async (socket) => {
     try {
-      await setupSocket(io, socket);
+      await setupSocket(io, socket, registerCalls);
     } catch (error) {
       console.error("Socket setup failed:", error);
       socket.disconnect(true);

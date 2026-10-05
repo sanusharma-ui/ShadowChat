@@ -7,6 +7,7 @@ export default function ChatHeader({
   currentUserId,
   typingUsers = [],
   socketConnected,
+  callBusy = false,
   onOpenProfile,
   onStartCall,
   onToggleSidebar,
@@ -53,10 +54,10 @@ export default function ChatHeader({
 
       <div className="chat-header-actions">
         {!socketConnected ? <span className="header-connection-dot" title="Reconnecting" aria-label="Reconnecting" /> : null}
-        <button className="icon-button quiet" type="button" title="Audio call" aria-label={`Start audio call with ${title}`} onClick={() => onStartCall("audio")} disabled={conversation.type !== "direct"}>
+        <button className="icon-button quiet" type="button" title="Audio call" aria-label={`Start audio call with ${title}`} onClick={() => onStartCall("audio")} disabled={conversation.type !== "direct" || !socketConnected || callBusy}>
           <Phone size={18} aria-hidden="true" />
         </button>
-        <button className="icon-button quiet" type="button" title="Video call" aria-label={`Start video call with ${title}`} onClick={() => onStartCall("video")} disabled={conversation.type !== "direct"}>
+        <button className="icon-button quiet" type="button" title="Video call" aria-label={`Start video call with ${title}`} onClick={() => onStartCall("video")} disabled={conversation.type !== "direct" || !socketConnected || callBusy}>
           <Video size={18} aria-hidden="true" />
         </button>
         <button className="icon-button quiet" type="button" title="Conversation information" aria-label="Conversation information" onClick={onOpenProfile}>
