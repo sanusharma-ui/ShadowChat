@@ -1,9 +1,10 @@
-// src/components/ProfilePanel.jsx
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Mail, Save, ShieldCheck, Upload, UserRound, X, Trash2 } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Mail, Save, ShieldCheck, Trash2, Upload, UserRound, X } from "lucide-react";
 import Avatar from "./Avatar";
+import ModalDialog from "./ModalDialog";
 
 export default function ProfilePanel({ open, profile, onClose, onSave, onResendVerification }) {
+  const titleId = useId();
   const [form, setForm] = useState({
     displayName: profile?.displayName || "",
     username: profile?.username || "",
@@ -41,8 +42,6 @@ export default function ProfilePanel({ open, profile, onClose, onSave, onResendV
     };
   }, [avatarPreviewUrl]);
 
-  if (!open || !profile) return null;
-
   async function handleSubmit(event) {
     event.preventDefault();
     setBusy(true);
@@ -52,10 +51,8 @@ export default function ProfilePanel({ open, profile, onClose, onSave, onResendV
     try {
       const payload = {
         ...form,
-        // If avatarFile is set, backend should treat it as the primary avatar update.
         avatarFile,
-        // Optional: support explicit remove
-        avatarRemoved: !avatarFile && !form.avatarUrl && Boolean(profile.avatarUrl)
+        avatarRemoved: !avatarFile && !form.avatarUrl && Boolean(profile?.avatarUrl)
       };
 
       await onSave(payload);
@@ -91,130 +88,136 @@ export default function ProfilePanel({ open, profile, onClose, onSave, onResendV
     setForm((prev) => ({ ...prev, avatarUrl: "" }));
   }
 
-  const avatarSrc = avatarPreviewUrl || form.avatarUrl || profile.avatarUrl || "";
+  const avatarSrc = avatarPreviewUrl || form.avatarUrl || profile?.avatarUrl || "";
 
   return (
-    <div className="modal-backdrop align-right" role="dialog" aria-modal="true" aria-label="Profile">
-      <aside className="profile-panel glass-card">
-        <div className="modal-head">
-          <div>
-            <h3>Your profile</h3>
-            <p>Control the identity everyone sees in ShadowChat.</p>
-          </div>
-          <button type="button" className="icon-button soft" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="profile-hero">
-          <Avatar name={form.displayName} src={avatarSrc} size="xl" online={profile.isOnline} />
-          <div>
-            <strong>{profile.displayName || "Your name"}</strong>
-            <p style={{ margin: "6px 0 0 0", color: "var(--muted)" }}>@{profile.username || "username"}</p>
-            <small style={{ display: "block", marginTop: 4, color: "var(--muted-2)" }}>
-              {profile.email || "No email"}
-            </small>
-
-            <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-              <button type="button" className="secondary-button" onClick={onPickAvatarFile} disabled={busy}>
-                <Upload size={16} />
-                Change photo
-              </button>
-              <button type="button" className="secondary-button danger" onClick={onRemoveAvatar} disabled={busy}>
-                <Trash2 size={16} />
-                Remove
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                hidden
-                accept="image/*"
-                onChange={(e) => {
-                  const next = e.target.files?.[0] || null;
-                  setAvatarFile(next);
-                  e.target.value = "";
-                }}
-              />
+    <ModalDialog
+      open={Boolean(open && profile)}
+      onClose={onClose}
+      closedby="any"
+      className="profile-panel drawer-dialog"
+      ariaLabelledBy={titleId}
+    >
+      {profile ? (
+        <div className="drawer-inner">
+          <div className="modal-head">
+            <div>
+              <h1 id={titleId} className="modal-title">Your profile</h1>
+              <p>Control the identity everyone sees in ShadowChat.</p>
             </div>
-          </div>
-        </div>
-
-        <div className="verification-card">
-          <ShieldCheck size={18} />
-          <div>
-            <strong>{profile.emailVerified ? "Email verified" : "Email not verified"}</strong>
-            <p style={{ margin: "6px 0 0 0", color: "var(--muted)" }}>{profile.email || "Add an email in Firebase Auth"}</p>
-          </div>
-          {!profile.emailVerified ? (
-            <button className="secondary-button slim" type="button" onClick={handleVerification} disabled={busy}>
-              Send link
+            <button type="button" className="icon-button quiet" onClick={onClose} aria-label="Close profile">
+              <X size={18} aria-hidden="true" />
             </button>
-          ) : null}
-        </div>
+          </div>
 
-        <form className="profile-form custom-scroll" onSubmit={handleSubmit}>
-          <label className="input-wrap">
-            <span>Display name</span>
-            <div className="input-with-icon">
-              <UserRound size={18} />
+          <div className="profile-hero">
+            <Avatar name={form.displayName} src={avatarSrc} size="xl" online={profile.isOnline} />
+            <div className="profile-hero-meta">
+              <strong>{profile.displayName || "Your name"}</strong>
+              <p>@{profile.username || "username"}</p>
+              <small>{profile.email || "No email"}</small>
+
+              <div className="profile-photo-actions">
+                <button type="button" className="secondary-button slim" onClick={onPickAvatarFile} disabled={busy}>
+                  <Upload size={15} aria-hidden="true" />
+                  Change photo
+                </button>
+                <button type="button" className="secondary-button slim danger" onClick={onRemoveAvatar} disabled={busy}>
+                  <Trash2 size={15} aria-hidden="true" />
+                  Remove
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  hidden
+                  accept="image/*"
+                  onChange={(e) => {
+                    const next = e.target.files?.[0] || null;
+                    setAvatarFile(next);
+                    e.target.value = "";
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="verification-card">
+            <ShieldCheck size={18} aria-hidden="true" />
+            <div>
+              <strong>{profile.emailVerified ? "Email verified" : "Email not verified"}</strong>
+              <p>{profile.email || "Add an email in Firebase Auth"}</p>
+            </div>
+            {!profile.emailVerified ? (
+              <button className="secondary-button slim" type="button" onClick={handleVerification} disabled={busy}>
+                Send link
+              </button>
+            ) : null}
+          </div>
+
+          <form className="profile-form custom-scroll" onSubmit={handleSubmit}>
+            <label className="input-wrap">
+              <span>Display name</span>
+              <div className="input-with-icon">
+                <UserRound size={17} aria-hidden="true" />
+                <input
+                  value={form.displayName}
+                  onChange={(e) => setForm((prev) => ({ ...prev, displayName: e.target.value }))}
+                />
+              </div>
+            </label>
+
+            <label className="input-wrap">
+              <span>Username</span>
               <input
-                value={form.displayName}
-                onChange={(e) => setForm((prev) => ({ ...prev, displayName: e.target.value }))}
+                value={form.username}
+                onChange={(e) => setForm((prev) => ({ ...prev, username: e.target.value }))}
               />
-            </div>
-          </label>
+            </label>
 
-          <label className="input-wrap">
-            <span>Username</span>
-            <input
-              value={form.username}
-              onChange={(e) => setForm((prev) => ({ ...prev, username: e.target.value }))}
-            />
-          </label>
+            <label className="input-wrap">
+              <span>Avatar URL (optional)</span>
+              <input
+                value={form.avatarUrl}
+                onChange={(e) => setForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
+                placeholder="https://..."
+              />
+            </label>
 
-          <label className="input-wrap">
-            <span>Avatar URL (optional)</span>
-            <input
-              value={form.avatarUrl}
-              onChange={(e) => setForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
-              placeholder="https://..."
-            />
-          </label>
+            <label className="input-wrap">
+              <span>Email</span>
+              <div className="input-with-icon">
+                <Mail size={17} aria-hidden="true" />
+                <input value={profile.email || ""} disabled />
+              </div>
+            </label>
 
-          <label className="input-wrap">
-            <span>Email</span>
-            <div className="input-with-icon">
-              <Mail size={18} />
-              <input value={profile.email || ""} disabled />
-            </div>
-          </label>
+            <label className="input-wrap">
+              <span>Status message</span>
+              <input
+                value={form.statusMessage}
+                onChange={(e) => setForm((prev) => ({ ...prev, statusMessage: e.target.value }))}
+              />
+            </label>
 
-          <label className="input-wrap">
-            <span>Status message</span>
-            <input
-              value={form.statusMessage}
-              onChange={(e) => setForm((prev) => ({ ...prev, statusMessage: e.target.value }))}
-            />
-          </label>
+            <label className="input-wrap">
+              <span>Bio</span>
+              <textarea
+                value={form.bio}
+                onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
+                rows={3}
+              />
+            </label>
 
-          <label className="input-wrap">
-            <span>Bio</span>
-            <textarea
-              value={form.bio}
-              onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
-              rows={4}
-            />
-          </label>
+            {error ? <div className="error-banner" role="alert">{error}</div> : null}
+            {success ? <div className="success-banner" role="status">{success}</div> : null}
 
-          {error ? <div className="error-banner">{error}</div> : null}
-          {success ? <div className="success-banner">{success}</div> : null}
-
-          <button className="primary-button" type="submit" disabled={busy}>
-            <Save size={16} />
-            {busy ? "Saving…" : "Save profile"}
-          </button>
-        </form>
-      </aside>
-    </div>
+            <button className="primary-button" type="submit" disabled={busy}>
+              <Save size={16} aria-hidden="true" />
+              {busy ? "Saving…" : "Save profile"}
+            </button>
+          </form>
+        </div>
+      ) : null}
+    </ModalDialog>
   );
 }

@@ -32,7 +32,7 @@ export default function AuthShell({ title, subtitle, children, footer }) {
           </div>
 
           {/* Subtle bottom credit */}
-          <p style={{ fontSize: "0.75rem", color: "rgba(255,255,255,0.45)", marginTop: 24 }}>
+          <p className="brand-credit">
             Powered by React · Node.js · MongoDB · Socket.IO
           </p>
         </section>

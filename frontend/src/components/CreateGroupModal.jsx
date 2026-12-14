@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { Search, Users, X } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { Check, Search, Users, X } from "lucide-react";
 import api from "../lib/api";
 import Avatar from "./Avatar";
+import ModalDialog from "./ModalDialog";
 
 export default function CreateGroupModal({ open, onClose, onCreated }) {
+  const titleId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -59,70 +61,91 @@ export default function CreateGroupModal({ open, onClose, onCreated }) {
     }
   }
 
-  if (!open) return null;
-
   return (
-    <div className="modal-backdrop">
-      <div className="modal-card glass-card medium">
-        <div className="modal-head">
-          <div>
-            <h3>Create a group</h3>
-            <p>Add at least two people besides yourself.</p>
-          </div>
-          <button type="button" className="icon-button soft" onClick={onClose}>
-            <X size={18} />
-          </button>
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      closedby="any"
+      className="modal-card medium"
+      ariaLabelledBy={titleId}
+    >
+      <div className="modal-head">
+        <div>
+          <h1 id={titleId} className="modal-title">Create a group</h1>
+          <p>Add at least two people besides yourself.</p>
+        </div>
+        <button type="button" className="icon-button quiet" onClick={onClose} aria-label="Close dialog">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+
+      <form className="group-form" onSubmit={handleCreate}>
+        <label className="input-wrap">
+          <span>Group title</span>
+          <input
+            value={form.title}
+            onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+            placeholder="e.g. Design Team"
+            autoFocus
+            required
+          />
+        </label>
+        <label className="input-wrap">
+          <span>Description</span>
+          <textarea
+            value={form.description}
+            onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+            placeholder="Optional group topic or purpose"
+            rows={2}
+          />
+        </label>
+
+        <div className="sidebar-searchbar large">
+          <Search size={16} aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search people to add"
+            aria-label="Search people to add"
+          />
         </div>
 
-        <form className="group-form" onSubmit={handleCreate}>
-          <label className="input-wrap">
-            <span>Group title</span>
-            <input value={form.title} onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))} required />
-          </label>
-          <label className="input-wrap">
-            <span>Description</span>
-            <textarea value={form.description} onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))} rows={3} />
-          </label>
-
-          <div className="sidebar-searchbar large">
-            <Search size={16} />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people to add" />
+        {selected.length ? (
+          <div className="selected-users">
+            {selected.map((user) => (
+              <button key={user._id} className="selected-chip" type="button" onClick={() => toggleUser(user)}>
+                <Avatar name={user.displayName} src={user.avatarUrl} size="xs" />
+                <span>{user.displayName || user.username}</span>
+                <X size={12} aria-hidden="true" />
+              </button>
+            ))}
           </div>
+        ) : null}
 
-          {selected.length ? (
-            <div className="selected-users">
-              {selected.map((user) => (
-                <button key={user._id} className="selected-chip" type="button" onClick={() => toggleUser(user)}>
-                  <Avatar name={user.displayName} src={user.avatarUrl} size="xs" />
-                  <span>{user.displayName || user.username}</span>
-                  <X size={12} />
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          <div className="result-list custom-scroll short">
-            {results.map((user) => (
+        <div className="result-list custom-scroll short">
+          {results.map((user) => {
+            const isSelected = selectedIds.has(user._id);
+            return (
               <button key={user._id} className="search-user-row" type="button" onClick={() => toggleUser(user)}>
                 <Avatar name={user.displayName} src={user.avatarUrl} online={user.isOnline} />
                 <div>
                   <strong>{user.displayName || user.username}</strong>
                   <p>@{user.username || "user"}</p>
                 </div>
-                <div className={`select-toggle ${selectedIds.has(user._id) ? "selected" : ""}`}>
-                  <Users size={14} />
+                <div className={`select-toggle ${isSelected ? "selected" : ""}`} aria-hidden="true">
+                  {isSelected ? <Check size={14} /> : <Users size={14} />}
                 </div>
               </button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
 
-          {error ? <div className="error-banner">{error}</div> : null}
+        {error ? <div className="error-banner" role="alert">{error}</div> : null}
 
-          <button className="primary-button" type="submit" disabled={busy || selected.length < 2}>
-            {busy ? "Creating group…" : "Create group"}
-          </button>
-        </form>
-      </div>
-    </div>
+        <button className="primary-button" type="submit" disabled={busy || selected.length < 2}>
+          {busy ? "Creating group…" : "Create group"}
+        </button>
+      </form>
+    </ModalDialog>
   );
 }
