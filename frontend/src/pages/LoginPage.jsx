@@ -1,19 +1,6 @@
-/**
- * LoginPage — Premium redesign
- *
- * Auth logic completely preserved:
- *   - login({ email, password }) from AuthContext (Firebase email/password)
- *   - loginWithGoogle()          from AuthContext (Firebase popup)
- *   - authBusy                   from AuthContext
- *   - navigate("/app")           on success
- *
- * No new dependencies. No Firebase config touched.
- * CSS scoped to login.css (.lp-* prefix), no index.css collision.
- */
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Lock, Mail, Shield } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail, MessageCircle, Video, Images } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import "../styles/login.css";
 
@@ -211,12 +198,10 @@ export default function LoginPage() {
           {/* Decorative chat visualization */}
           <ChatPreview />
 
-          {/* Trust line */}
-          <div className="lp-trust">
-            <Shield size={13} aria-hidden="true" style={{ opacity: 0.35 }} />
-            <span>Real-time messaging</span>
-            <div className="lp-trust-dot" aria-hidden="true" />
-            <span>Built for private conversations</span>
+          <div className="lp-trust" aria-label="Features">
+            <span><MessageCircle size={15} aria-hidden="true" /> Real-time messaging</span>
+            <span><Video size={15} aria-hidden="true" /> Video calls</span>
+            <span><Images size={15} aria-hidden="true" /> Shared moments</span>
           </div>
         </section>
 

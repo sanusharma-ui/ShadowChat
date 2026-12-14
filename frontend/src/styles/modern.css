@@ -52,11 +52,6 @@
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 /* Bring authentication screens into the same visual language. */
-.lp-root { background: #0b0d12; }
-.lp-bg-glows { opacity: .55; }
-.lp-card { border-radius: 24px; }
-.lp-logo-mark { background: #7660d6; box-shadow: 0 10px 30px rgba(118, 96, 214, .25); }
-.lp-headline h1 { letter-spacing: -.055em; }
 .brand-panel { background: #1b1930; }
 :root[data-theme="dark"] .auth-card { border: 1px solid var(--border); border-radius: 24px; }
 
