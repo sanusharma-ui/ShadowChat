@@ -1,140 +1,62 @@
-# 🕶️ ShadowChat — Real-Time Chat & Video Call App
+﻿# ShadowChat
 
-[![Node.js](https://img.shields.io/badge/Node.js-18.x-green)](https://nodejs.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Socket.IO](https://img.shields.io/badge/Socket.IO-4.x-blue)](https://socket.io/)
+ShadowChat is a real-time messaging application built with React, Firebase Authentication, MongoDB, Express and Socket.IO. It supports direct and group conversations, sharing files and voice notes, and one-to-one voice and video calls.
 
-**ShadowChat** is a secure, lightweight, and anonymous real-time chat & video communication platform built with **Node.js**, **Express**, and **Socket.IO**.  
-It supports **text messaging** with typing indicators and seen receipts, **voice notes**, **media sharing** (images, videos, PDFs), and **peer-to-peer video calls** using WebRTC. Rooms are ephemeral and limited to 2 users for privacy-focused, one-on-one conversations—no persistent data or user accounts required.
+## Features
 
-The client-side is built with vanilla HTML, CSS, and JavaScript for a simple, framework-free experience.
+- Firebase email/password and Google sign-in, account verification and password reset.
+- Direct messages and groups, typing indicators, presence, reactions, replies, editing and deletion.
+- File uploads and voice notes, plus one-to-one WebRTC audio and video calls.
+- Dark-first responsive interface with an optional light theme.
 
----
+## Project layout
 
-## 🚀 Features
-
-- 💬 Real-time one-to-one text chat with typing indicators, timestamps, and "seen" status
-- 📞 Peer-to-peer **video & audio calls** using WebRTC (with mute/unmute controls)  
-- 🎙️ Record and send **voice notes** directly in-browser  
-- 🖼️ Share **images, videos, PDFs**, and other media (up to 50MB)  
-- 🧠 Dynamic **room management** with random UUID or custom room IDs (shareable links)  
-- 🔒 Configurable **CORS** for secure signaling; no authentication needed for anonymity  
-- ⚡ Lightweight **Express + Socket.IO backend** for real-time events  
-- 🗂️ Static serving for uploaded media files  
-
----
-
-## 🛠️ Tech Stack
-
-| Component               | Technology                   |
-|-------------------------|------------------------------|
-| Backend Framework       | **Express.js**               |
-| Real-time Communication | **Socket.IO**                |
-| Video / Voice Calls     | **WebRTC (Peer-to-Peer)**    |
-| File Uploads            | **Multer**                   |
-| Server                  | **Node.js**                  |
-| Client-Side             | **Vanilla HTML/CSS/JS**      |
-| Storage                 | Local `/Uploads` folder      |
-
----
-
-## ⚙️ Setup Instructions
-
-### 1️⃣ Clone the Repository
-```bash
-git clone https://github.com/sanusharma-ui/Chat.git
-cd Chat
+```text
+frontend/    React + Vite application
+backend/     Express API, MongoDB models and Socket.IO server
+docs/        Deployment and call verification notes
 ```
 
-### 2️⃣ Install Dependencies
-```bash
-npm install
+## Local setup
+
+Prerequisites: Node.js and npm, a MongoDB database, and a Firebase project. Enable Email/Password and Google authentication in Firebase and configure the appropriate authorized domains.
+
+1. Install dependencies in each application:
+
+   ```sh
+   npm --prefix backend install
+   npm --prefix frontend install
+   ```
+
+2. Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`. Set `MONGODB_URI` and Firebase Admin credentials on the backend; set the Firebase web app configuration on the frontend. The backend supports either the three `FIREBASE_*` service-account values or application-default credentials. Keep service-account credentials and `.env` files private.
+3. Start both services in separate terminals:
+
+   ```sh
+   npm --prefix backend run dev
+   npm --prefix frontend run dev
+   ```
+
+4. Open `http://localhost:5173`. The API defaults to `http://localhost:3000/api`; its health endpoint is `/api/health`. If using different origins, update the frontend URLs and backend `CLIENT_ORIGINS` accordingly.
+
+The root `package.json` belongs to an older server layout; use the scripts in `frontend/` and `backend/` above.
+
+## Calls and deployment
+
+Calls require microphone/camera permissions and HTTPS outside localhost. STUN is included, but a TURN relay may be needed across restrictive networks. Configure TURN on the backend and follow [calling deployment and verification](docs/calling.md) for relay setup, single-process limitations and device checks.
+
+Uploads use the backend's local `uploads/` directory by default; plan persistent storage for deployment. Firebase authentication protects API access, but the application does not implement end-to-end encrypted messaging. Configure trusted origins, credentials and HTTPS for your deployment.
+
+## Checks
+
+```sh
+npm --prefix frontend run build
+npm --prefix frontend run test:calls
+npm --prefix backend run check
+npm --prefix backend run test:calls
 ```
 
-### 3️⃣ Environment Variables (Optional for Development, Required for Production)
-Create a `.env` file in the root directory:
+Optional browser call tests require Playwright and Chromium separately; see [the calling guide](docs/calling.md).
 
-```
-PORT=3000
-ALLOWED_ORIGIN=https://shadowchat-3.onrender.com  # Set to your frontend domain for CORS security
-```
+## License
 
-### 4️⃣ Run the Server
-```bash
-node server.js
-```
-
-For development with auto-reload (install nodemon globally if needed: `npm install -g nodemon`):
-```bash
-nodemon server.js
-```
-
-The server will start on `http://localhost:3000` (or your specified PORT). Open the URL in your browser to access the frontend (served from `/public`).
-
-### 5️⃣ Project Structure
-```
-Chat/
-├── server.js                # Express & Socket.IO backend logic
-├── public/                  # Frontend static files (index.html, styles.css, client.js)
-├── Uploads/
-│   ├── voice_notes/         # Uploaded voice messages (auto-created)
-│   └── media/               # Uploaded images, videos, PDFs (auto-created)
-├── package.json
-├── .env                     # Environment variables (gitignore this)
-└── README.md
-```
-
----
-
-## 🧩 Socket.IO Events
-| Event                  | Description |
-|------------------------|-------------|
-| `partnerId`            | Receives partner's socket ID |
-| `paired`               | Notifies when room has 2 users |
-| `waiting`              | Waiting for partner to join |
-| `message`              | Real-time chat message |
-| `fileMessage`          | Broadcast uploaded media or voice note |
-| `messageSeen`          | Indicates partner has seen a message |
-| `typing`               | Partner is typing indicator |
-| `webrtc-offer`         | Sends WebRTC offer to partner |
-| `webrtc-answer`        | Sends WebRTC answer |
-| `webrtc-ice-candidate` | ICE candidate exchange |
-| `partnerLeft`          | Notifies that partner disconnected |
-
-## 🎯 API Endpoints
-| Method | Endpoint             | Description |
-|--------|----------------------|-------------|
-| POST   | `/create-room`       | Create custom room (body: { roomId }) |
-| GET    | `/create-room`       | Create random room |
-| POST   | `/upload-voice-note` | Upload voice notes (multipart form) |
-| POST   | `/upload-media`      | Upload images, videos, PDFs (multipart form) |
-| GET    | `/uploads/*`         | Serve uploaded files statically |
-
----
-
-## 💡 Usage Tips
-- **Create/Join Rooms**: Use the frontend to generate/share room links. Rooms auto-clean when empty.
-- **Video Calls**: Requires camera/mic permissions. Uses Google's public STUN servers (add TURN for production).
-- **Media Limits**: Voice notes up to 15MB; media up to 50MB. Files are stored locally—consider cloud storage for scale.
-- **Deployment**: Host on Render, Heroku, or Vercel. Set `ALLOWED_ORIGIN` to your domain. For HTTPS, ensure WebRTC works over secure connections.
-- **Browser Support**: Best on Chrome/Firefox. Test WebRTC and MediaRecorder APIs.
-
-## 🔍 Limitations & Future Enhancements
-- **Current Limits**: In-memory room tracking (no DB); files persist on disk (add cleanup jobs).
-- **Security**: Rooms are guessable—add passwords for sensitive use.
-- ✅ Group chat & multi-user rooms
-- 🔐 JWT or session-based authentication
-- ☁️ Integrate cloud storage (e.g., AWS S3)
-- 🧠 AI-powered features (e.g., moderation, summaries)
-- 📱 Mobile-friendly React/Vue frontend
-
----
-
-## 💖 Author
-👨‍💻 **Sanu Sharma**  
-🚀 IT Engineer | AI & Web Development Enthusiast  
-
-## 🪄 License
-This project is licensed under the [MIT License](LICENSE).
-
-“ShadowChat — Because real conversations deserve real connection.” 🖤
+See [LICENCE](LICENCE).

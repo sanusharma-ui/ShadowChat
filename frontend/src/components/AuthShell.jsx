@@ -11,7 +11,7 @@ export default function AuthShell({ title, subtitle, children, footer }) {
             <div className="brand-badge">✦ ShadowChat</div>
             <h1>Where privacy meets real-time speed.</h1>
             <p>
-              End-to-end secured messaging, voice &amp; video calls, reactions,
+              Messaging, voice &amp; video calls, reactions,
               file sharing — all in one beautifully crafted experience.
             </p>
 

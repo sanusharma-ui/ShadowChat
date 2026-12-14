@@ -136,7 +136,7 @@ function ChatPreview() {
       {/* Encryption note */}
       <div className="lp-enc-badge">
         <LockTinyIcon />
-        Messages are end-to-end encrypted
+        Sign in to join the conversation
       </div>
     </div>
   );
@@ -214,7 +214,7 @@ export default function LoginPage() {
           {/* Trust line */}
           <div className="lp-trust">
             <Shield size={13} aria-hidden="true" style={{ opacity: 0.35 }} />
-            <span>End-to-end encrypted</span>
+            <span>Real-time messaging</span>
             <div className="lp-trust-dot" aria-hidden="true" />
             <span>Built for private conversations</span>
           </div>

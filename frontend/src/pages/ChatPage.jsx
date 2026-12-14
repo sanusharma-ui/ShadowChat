@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import { LoaderCircle, RefreshCw, MessageCircleMore } from "lucide-react";
 import api from "../lib/api";
 import { createSocket } from "../lib/socket";
 import { CallSession } from "../lib/callSession";
@@ -693,10 +693,12 @@ export default function ChatPage() {
   const emptyState = (
     <div className="chat-placeholder">
       <div className="chat-placeholder-mark">
-        <ShieldCheck size={35} aria-hidden="true" />
+        <MessageCircleMore size={35} aria-hidden="true" />
       </div>
-      <h2>Your private conversations</h2>
-      <p>Select a conversation to start messaging.</p>
+      <span className="workspace-kicker">YOUR SPACE TO CONNECT</span>
+      <h2>Good conversations start here.</h2>
+      <p>Choose a conversation or start a new one to get in touch.</p>
+      <button type="button" className="primary-button placeholder-action" onClick={() => setSearchOpen(true)}>Start a conversation</button>
     </div>
   );
 
