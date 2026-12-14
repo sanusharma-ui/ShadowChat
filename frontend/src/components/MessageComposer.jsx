@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Mic, Paperclip, Send, Smile, Square, X } from "lucide-react";
+import { ArrowUp, LoaderCircle, Mic, Paperclip, Smile, Square, X } from "lucide-react";
 
 const quickEmoji = ["❤️", "🔥", "😂", "👍", "😮", "🎉", "👏", "🥹"];
 
@@ -35,7 +35,7 @@ export default function MessageComposer({
     const textarea = textareaRef.current;
     if (!textarea) return;
     textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 132)}px`;
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 148)}px`;
   }, [text]);
 
   useEffect(() => () => {
@@ -127,7 +127,7 @@ export default function MessageComposer({
     textareaRef.current?.focus();
   }
 
-  const bannerLabel = editingMessage ? "Editing message" : "Replying to";
+  const bannerLabel = editingMessage ? "EDITING MESSAGE" : "REPLYING TO";
   const bannerSub = editingMessage
     ? editingMessage.text
     : replyingTo?.sender?.displayName || replyingTo?.sender?.username || "message";
@@ -139,76 +139,146 @@ export default function MessageComposer({
         {replyingTo || editingMessage ? (
           <div className="composer-banner">
             <div className="composer-banner-copy">
-              <strong>{bannerLabel}</strong>
+              <strong className="mono-kicker">{bannerLabel}</strong>
               <p>{bannerSub}</p>
             </div>
-            <button type="button" className="icon-button quiet small" onClick={editingMessage ? onCancelEdit : onCancelReply} title="Cancel" aria-label="Cancel reply or edit">
-              <X size={15} aria-hidden="true" />
+            <button
+              type="button"
+              className="v-btn-icon small"
+              onClick={editingMessage ? onCancelEdit : onCancelReply}
+              title="Cancel"
+              aria-label="Cancel reply or edit"
+            >
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
         ) : null}
 
         {error ? <div className="error-banner composer-error" role="alert">{error}</div> : null}
 
-        <form className={`composer-form ${recording ? "is-recording" : ""}`} onSubmit={handleSubmit}>
-          <button type="button" className="composer-action" onClick={() => fileInputRef.current?.click()} disabled={disabled || busy || recording} title="Attach file" aria-label="Attach a file">
-            <Paperclip size={20} aria-hidden="true" />
-          </button>
-          <input ref={fileInputRef} type="file" hidden accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" onChange={handleFileChange} />
+        <form className={`composer-box ${recording ? "is-recording" : ""}`} onSubmit={handleSubmit}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
+            onChange={handleFileChange}
+          />
 
-          {recording ? (
-            <div className="recording-indicator" role="status" aria-live="polite">
-              <span className="record-dot" aria-hidden="true" />
-              <span>Recording voice message…</span>
-            </div>
-          ) : (
-            <textarea
-              ref={textareaRef}
-              placeholder={disabled ? "Choose a conversation to start messaging" : "Write a message"}
-              aria-label="Message"
-              value={text}
-              disabled={disabled || busy}
-              onChange={(event) => { setText(event.target.value); emitTyping(); }}
-              onCompositionStart={() => { composingRef.current = true; }}
-              onCompositionEnd={() => { composingRef.current = false; }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  handleSubmit(event);
-                }
-              }}
-              onBlur={() => onTypingStop?.()}
-              rows={1}
-            />
-          )}
-
-          {!recording ? (
-            <>
-              <div className="emoji-control">
-                <button type="button" className="composer-action" onClick={() => setEmojiOpen((open) => !open)} disabled={disabled || busy} title="Add emoji" aria-label="Add emoji" aria-expanded={emojiOpen}>
-                  <Smile size={20} aria-hidden="true" />
-                </button>
-                {emojiOpen ? (
-                  <div className="composer-emoji-picker" role="group" aria-label="Choose an emoji">
-                    {quickEmoji.map((emoji) => (
-                      <button key={emoji} type="button" onClick={() => insertEmoji(emoji)} aria-label={`Insert ${emoji}`}>{emoji}</button>
-                    ))}
-                  </div>
-                ) : null}
+          <div className="composer-input-row">
+            {recording ? (
+              <div className="recording-indicator" role="status" aria-live="polite">
+                <span className="record-dot" aria-hidden="true" />
+                <span>Recording voice message…</span>
               </div>
-              <button type="button" className="composer-action" onClick={startRecording} disabled={disabled || busy} title="Record voice message" aria-label="Record a voice message">
-                <Mic size={20} aria-hidden="true" />
-              </button>
-            </>
-          ) : (
-            <button type="button" className="composer-action stop-recording" onClick={stopRecording} title="Stop recording" aria-label="Stop recording">
-              <Square size={18} aria-hidden="true" />
-            </button>
-          )}
+            ) : (
+              <textarea
+                ref={textareaRef}
+                placeholder={disabled ? "Select a thread to compose…" : "Write a message…"}
+                aria-label="Message"
+                value={text}
+                disabled={disabled || busy}
+                onChange={(event) => { setText(event.target.value); emitTyping(); }}
+                onCompositionStart={() => { composingRef.current = true; }}
+                onCompositionEnd={() => { composingRef.current = false; }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    handleSubmit(event);
+                  }
+                }}
+                onBlur={() => onTypingStop?.()}
+                rows={1}
+              />
+            )}
+          </div>
 
-          <button className="composer-send" type="submit" disabled={!canSend || recording} title={busy ? "Sending" : "Send message"} aria-label={busy ? "Sending message" : "Send message"}>
-            {busy ? <LoaderCircle className="spin" size={19} aria-hidden="true" /> : <Send size={19} aria-hidden="true" />}
-          </button>
+          <div className="composer-toolbar" role="toolbar" aria-label="Message tools">
+            <div className="composer-tools-left" role="group" aria-label="Attachments and input">
+              <button
+                type="button"
+                className="v-btn-icon small"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={disabled || busy || recording}
+                title="Attach file"
+                aria-label="Attach a file"
+              >
+                <Paperclip size={15} aria-hidden="true" />
+              </button>
+
+              {!recording ? (
+                <>
+                  <div className="emoji-control">
+                    <button
+                      type="button"
+                      className="v-btn-icon small"
+                      onClick={() => setEmojiOpen((open) => !open)}
+                      disabled={disabled || busy}
+                      title="Add emoji"
+                      aria-label="Add emoji"
+                      aria-expanded={emojiOpen}
+                    >
+                      <Smile size={15} aria-hidden="true" />
+                    </button>
+                    {emojiOpen ? (
+                      <div className="composer-emoji-picker" role="group" aria-label="Choose an emoji">
+                        {quickEmoji.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => insertEmoji(emoji)}
+                            aria-label={`Insert ${emoji}`}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="v-btn-icon small"
+                    onClick={startRecording}
+                    disabled={disabled || busy}
+                    title="Record voice message"
+                    aria-label="Record a voice message"
+                  >
+                    <Mic size={15} aria-hidden="true" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="v-btn-primary compact"
+                  onClick={stopRecording}
+                  title="Stop recording"
+                  aria-label="Stop recording"
+                >
+                  <Square size={12} aria-hidden="true" />
+                  <span>Stop</span>
+                </button>
+              )}
+            </div>
+
+            <div className="composer-tools-right">
+              <span className="composer-hint" aria-hidden="true">
+                <kbd>Enter</kbd> to send
+              </span>
+              <button
+                className="composer-send"
+                type="submit"
+                disabled={!canSend || recording}
+                title={busy ? "Sending" : "Send message"}
+                aria-label={busy ? "Sending message" : "Send message"}
+              >
+                {busy ? (
+                  <LoaderCircle className="spin" size={16} aria-hidden="true" />
+                ) : (
+                  <ArrowUp size={16} aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
         </form>
       </div>
     </div>

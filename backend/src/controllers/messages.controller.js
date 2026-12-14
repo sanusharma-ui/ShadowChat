@@ -16,6 +16,7 @@ const {
   MESSAGE_SEEN
 } = require("../constants/events");
 const { emitToConversationParticipants } = require("../sockets");
+const { assertObjectId, clampString } = require("../utils/security");
 
 function getIo(req) {
   return req.app.get("io");
@@ -23,18 +24,22 @@ function getIo(req) {
 
 const sendMessage = asyncHandler(async (req, res) => {
   const payload = req.body || {};
+  const conversationId = assertObjectId(payload.conversationId, "conversationId");
+  const replyToId = payload.replyToId ? assertObjectId(payload.replyToId, "replyToId") : null;
+  const text = clampString(String(payload.text || ""), 4000, "Message text");
 
+  // Attachments must be uploaded via /api/uploads/*, never forged via JSON message body
   const message = await createMessage({
-    conversationId: payload.conversationId,
+    conversationId,
     senderId: req.user._id,
-    type: payload.type || "text",
-    text: payload.text || "",
-    attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
-    replyToId: payload.replyToId || null,
-    meta: payload.meta || {}
+    type: "text",
+    text,
+    attachments: [],
+    replyToId,
+    meta: {}
   });
 
-  await emitToConversationParticipants(getIo(req), payload.conversationId, MESSAGE_NEW, message);
+  await emitToConversationParticipants(getIo(req), conversationId, MESSAGE_NEW, message);
 
   res.status(201).json({
     success: true,
@@ -43,11 +48,11 @@ const sendMessage = asyncHandler(async (req, res) => {
 });
 
 const updateMessage = asyncHandler(async (req, res) => {
-  const text = req.body?.text;
-  if (typeof text !== "string") throw new HttpError(400, "text is required");
+  const messageId = assertObjectId(req.params.messageId, "messageId");
+  const text = clampString(req.body?.text, 4000, "Message text");
 
   const message = await editMessage({
-    messageId: req.params.messageId,
+    messageId,
     userId: req.user._id,
     text
   });
@@ -61,8 +66,9 @@ const updateMessage = asyncHandler(async (req, res) => {
 });
 
 const removeMessage = asyncHandler(async (req, res) => {
+  const messageId = assertObjectId(req.params.messageId, "messageId");
   const message = await deleteMessage({
-    messageId: req.params.messageId,
+    messageId,
     userId: req.user._id
   });
 
@@ -75,11 +81,12 @@ const removeMessage = asyncHandler(async (req, res) => {
 });
 
 const reactToMessage = asyncHandler(async (req, res) => {
-  const emoji = String(req.body?.emoji || "").trim();
+  const messageId = assertObjectId(req.params.messageId, "messageId");
+  const emoji = clampString(String(req.body?.emoji || ""), 16, "Emoji");
   if (!emoji) throw new HttpError(400, "emoji is required");
 
   const message = await toggleReaction({
-    messageId: req.params.messageId,
+    messageId,
     userId: req.user._id,
     emoji
   });
@@ -93,18 +100,18 @@ const reactToMessage = asyncHandler(async (req, res) => {
 });
 
 const markSeen = asyncHandler(async (req, res) => {
-  const { conversationId, messageId } = req.body || {};
-  if (!conversationId) throw new HttpError(400, "conversationId is required");
+  const conversationId = assertObjectId(req.body?.conversationId, "conversationId");
+  const messageId = req.body?.messageId ? assertObjectId(req.body.messageId, "messageId") : null;
 
   const result = await markConversationSeen({
     conversationId,
     userId: req.user._id,
-    messageId: messageId || null
+    messageId
   });
 
   await emitToConversationParticipants(getIo(req), conversationId, MESSAGE_SEEN, {
     conversationId,
-    messageId: messageId || null,
+    messageId,
     userId: String(req.user._id),
     modifiedCount: result.modifiedCount
   });
@@ -116,9 +123,8 @@ const markSeen = asyncHandler(async (req, res) => {
 });
 
 const search = asyncHandler(async (req, res) => {
-  const conversationId = req.query.conversationId;
-  const q = req.query.q;
-  if (!conversationId) throw new HttpError(400, "conversationId is required");
+  const conversationId = assertObjectId(req.query.conversationId, "conversationId");
+  const q = clampString(String(req.query.q || ""), 100, "Search query");
   const messages = await searchMessages({
     conversationId,
     userId: req.user._id,

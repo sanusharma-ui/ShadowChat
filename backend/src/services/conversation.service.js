@@ -41,6 +41,8 @@ async function ensureAdmin(conversationId, userId) {
   return conversation;
 }
 
+const PUBLIC_PARTICIPANT_FIELDS = "displayName username avatarUrl isOnline lastSeenAt statusMessage";
+
 async function createOrGetDirectConversation(currentUserId, targetUserId) {
   if (toIdString(currentUserId) === toIdString(targetUserId)) {
     throw new HttpError(400, "You cannot start a direct conversation with yourself");
@@ -49,7 +51,7 @@ async function createOrGetDirectConversation(currentUserId, targetUserId) {
   const directKey = buildDirectKey(currentUserId, targetUserId);
 
   let conversation = await Conversation.findOne({ type: "direct", directKey })
-    .populate("participants.user", "displayName username avatarUrl email isOnline lastSeenAt statusMessage")
+    .populate("participants.user", PUBLIC_PARTICIPANT_FIELDS)
     .populate("createdBy", "displayName username avatarUrl");
 
   if (conversation) return conversation;
@@ -65,7 +67,7 @@ async function createOrGetDirectConversation(currentUserId, targetUserId) {
   });
 
   return Conversation.findById(conversation._id)
-    .populate("participants.user", "displayName username avatarUrl email isOnline lastSeenAt statusMessage")
+    .populate("participants.user", PUBLIC_PARTICIPANT_FIELDS)
     .populate("createdBy", "displayName username avatarUrl");
 }
 
@@ -95,7 +97,7 @@ async function createGroupConversation(currentUserId, title, participantIds = []
   });
 
   return Conversation.findById(conversation._id)
-    .populate("participants.user", "displayName username avatarUrl email isOnline lastSeenAt statusMessage")
+    .populate("participants.user", PUBLIC_PARTICIPANT_FIELDS)
     .populate("createdBy", "displayName username avatarUrl");
 }
 

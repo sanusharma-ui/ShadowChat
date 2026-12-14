@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LoaderCircle, RefreshCw, MessageCircleMore } from "lucide-react";
+import {
+  LoaderCircle,
+  LogOut,
+  Menu,
+  Moon,
+  Plus,
+  RefreshCw,
+  Search,
+  Sun,
+  Users,
+} from "lucide-react";
 import api from "../lib/api";
 import { createSocket } from "../lib/socket";
 import { CallSession } from "../lib/callSession";
 import { useAuth } from "../contexts/AuthContext";
+import { useTheme } from "../contexts/ThemeContext";
+import Avatar from "../components/Avatar";
 import Sidebar from "../components/Sidebar";
 import ChatHeader from "../components/ChatHeader";
 import MessageList from "../components/MessageList";
@@ -128,6 +140,7 @@ function updateConversationPreview(conversations, message) {
 export default function ChatPage() {
   const navigate = useNavigate();
   const { profile, logout, updateMyProfile, resendVerification, getToken } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
 
   const [conversations, setConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
@@ -690,20 +703,165 @@ export default function ChatPage() {
     });
   }
 
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const activeTitle = activeConversation
+    ? getConversationTitle(activeConversation, profile?._id)
+    : null;
+
   const emptyState = (
     <div className="chat-placeholder">
-      <div className="chat-placeholder-mark">
-        <MessageCircleMore size={35} aria-hidden="true" />
+      <div className="v-hero-frame">
+        <span className="v-crosshair tl" aria-hidden="true">+</span>
+        <span className="v-crosshair tr" aria-hidden="true">+</span>
+        <span className="v-crosshair bl" aria-hidden="true">+</span>
+        <span className="v-crosshair br" aria-hidden="true">+</span>
+
+        <div className="v-hero-body">
+          <span className="workspace-kicker">SHADOWCHAT // WORKSPACE</span>
+          <h2>Start a conversation.</h2>
+          <p>
+            Select a thread from the left rail, launch a new direct chat, or spin up a group room.
+          </p>
+          <div className="v-hero-actions">
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => setSearchOpen(true)}
+            >
+              <Plus size={15} aria-hidden="true" />
+              New conversation
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setGroupOpen(true)}
+            >
+              <Users size={15} aria-hidden="true" />
+              Create group
+            </button>
+          </div>
+        </div>
+
+        <div className="v-hero-specs" aria-hidden="true">
+          <div>
+            <strong>REAL-TIME</strong>
+            <span>Socket.IO sync</span>
+          </div>
+          <div>
+            <strong>WEBRTC</strong>
+            <span>Audio &amp; video calls</span>
+          </div>
+          <div>
+            <strong>MEDIA</strong>
+            <span>Files &amp; voice notes</span>
+          </div>
+        </div>
       </div>
-      <span className="workspace-kicker">YOUR SPACE TO CONNECT</span>
-      <h2>Good conversations start here.</h2>
-      <p>Choose a conversation or start a new one to get in touch.</p>
-      <button type="button" className="primary-button placeholder-action" onClick={() => setSearchOpen(true)}>Start a conversation</button>
     </div>
   );
 
   return (
     <div className="page-shell app-shell">
+      <header className="v-topbar" aria-label="Workspace navigation">
+        <div className="v-topbar-left">
+          <button
+            type="button"
+            className="v-btn-icon mobile-menu-button"
+            onClick={() => setMobileSidebarOpen(true)}
+            aria-label="Open threads"
+            title="Open threads"
+          >
+            <Menu size={16} aria-hidden="true" />
+          </button>
+
+          <div className="v-brand-crumb">
+            <span className="v-prism" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16">
+                <path d="M12 2L22 20H2L12 2Z" fill="currentColor" />
+              </svg>
+            </span>
+            <span className="v-brand-name">ShadowChat</span>
+            <span className="v-slash" aria-hidden="true">/</span>
+            <button
+              type="button"
+              className="v-crumb-btn"
+              onClick={() => setProfileOpen(true)}
+              title="Open profile"
+            >
+              @{profile?.username || "user"}
+            </button>
+            {activeTitle ? (
+              <>
+                <span className="v-slash hide-sm" aria-hidden="true">/</span>
+                <span className="v-crumb-active hide-sm">{activeTitle}</span>
+              </>
+            ) : null}
+          </div>
+
+          <span
+            className={`v-status-pill ${socketConnected ? "live" : ""}`}
+            role="status"
+            aria-label={socketConnected ? "Connected" : "Reconnecting"}
+          >
+            <i className="v-status-dot" aria-hidden="true" />
+            <span>{socketConnected ? "LIVE" : "SYNC"}</span>
+          </span>
+        </div>
+
+        <div className="v-topbar-right">
+          <button
+            type="button"
+            className="v-cmd-trigger"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Find people (Ctrl+K)"
+          >
+            <Search size={14} aria-hidden="true" />
+            <span className="hide-sm">Find people…</span>
+            <kbd className="hide-sm">⌘K</kbd>
+          </button>
+
+          <button
+            type="button"
+            className="v-btn-icon"
+            onClick={toggleTheme}
+            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            {isDark ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+          </button>
+
+          <button
+            type="button"
+            className="v-avatar-trigger"
+            onClick={() => setProfileOpen(true)}
+            title="Profile settings"
+            aria-label="Profile settings"
+          >
+            <Avatar name={profile?.displayName} src={profile?.avatarUrl} size="xs" online={socketConnected} />
+          </button>
+
+          <button
+            type="button"
+            className="v-btn-icon"
+            onClick={handleLogout}
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
       <div className="app-layout">
         <Sidebar
           profile={profile}
@@ -715,12 +873,9 @@ export default function ChatPage() {
           }}
           onOpenSearch={() => setSearchOpen(true)}
           onOpenGroup={() => setGroupOpen(true)}
-          onOpenProfile={() => setProfileOpen(true)}
-          onLogout={handleLogout}
           conversationFilter={conversationFilter}
           setConversationFilter={setConversationFilter}
           typingByConversation={typingByConversation}
-          socketConnected={socketConnected}
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />

@@ -1,16 +1,12 @@
+import { useMemo, useRef, useState } from "react";
 import {
   BellOff,
-  LogOut,
-  Moon,
   PencilLine,
   Search,
-  Settings,
-  Sun,
   Users,
   X,
 } from "lucide-react";
 import Avatar from "./Avatar";
-import { useTheme } from "../contexts/ThemeContext";
 import { formatTime, getConversationAvatar, getConversationTitle } from "../utils/chat";
 
 function getConversationState(conversation, currentUserId) {
@@ -62,7 +58,7 @@ function ConversationItem({
       type="button"
       aria-current={active ? "page" : undefined}
     >
-      <Avatar name={title} src={avatar} online={isOnline} size="lg" />
+      <Avatar name={title} src={avatar} online={isOnline} size="md" />
       <span className="conversation-item-main">
         <span className="conversation-item-row">
           <strong>{title}</strong>
@@ -76,13 +72,22 @@ function ConversationItem({
           <span className={isTyping ? "conversation-preview typing" : "conversation-preview"}>
             {preview || "No messages yet"}
           </span>
-          {muted ? <BellOff className="muted-icon" size={13} aria-label="Muted" /> : null}
+          {conversation.type === "group" ? (
+            <span className="conv-type-tag" aria-label="Group">GRP</span>
+          ) : null}
+          {muted ? <BellOff className="muted-icon" size={12} aria-label="Muted" /> : null}
           {unread ? <span className="unread-dot" aria-label="Unread messages" /> : null}
         </span>
       </span>
     </button>
   );
 }
+
+const FILTER_TABS = [
+  { id: "all", label: "All" },
+  { id: "direct", label: "Direct" },
+  { id: "group", label: "Groups" },
+];
 
 export default function Sidebar({
   profile,
@@ -91,16 +96,46 @@ export default function Sidebar({
   onSelectConversation,
   onOpenSearch,
   onOpenGroup,
-  onOpenProfile,
-  onLogout,
   conversationFilter,
   setConversationFilter,
   typingByConversation = {},
-  socketConnected = false,
   mobileOpen = false,
   onCloseMobile,
 }) {
-  const { isDark, toggleTheme } = useTheme();
+  const [scope, setScope] = useState("all");
+  const tabRefs = useRef([]);
+
+  const counts = useMemo(() => {
+    let direct = 0;
+    let group = 0;
+    for (const item of conversations) {
+      if (item.type === "group") group += 1;
+      else direct += 1;
+    }
+    return { all: conversations.length, direct, group };
+  }, [conversations]);
+
+  const scopedConversations = useMemo(() => {
+    if (scope === "all") return conversations;
+    return conversations.filter((item) =>
+      scope === "group" ? item.type === "group" : item.type !== "group"
+    );
+  }, [conversations, scope]);
+
+  function handleTabKeyDown(event, index) {
+    if (Object.hasOwn(HTMLElement.prototype, "focusGroup")) return;
+    let nextIndex = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % FILTER_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + FILTER_TABS.length) % FILTER_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = FILTER_TABS.length - 1;
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      setScope(FILTER_TABS[nextIndex].id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  }
 
   return (
     <>
@@ -114,59 +149,98 @@ export default function Sidebar({
       ) : null}
 
       <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`} aria-label="Conversations">
-        <div className="sidebar-top">
-          <button className="profile-row" type="button" onClick={onOpenProfile}>
-            <Avatar name={profile?.displayName} src={profile?.avatarUrl} size="lg" online={socketConnected} />
-            <span className="profile-copy">
-              <strong>{profile?.displayName || "Your profile"}</strong>
-              <span>@{profile?.username || "newuser"}</span>
-            </span>
-          </button>
-
-          <div className="sidebar-profile-actions">
-            <button type="button" className="icon-button quiet" onClick={onOpenProfile} title="Profile settings" aria-label="Profile settings">
-              <Settings size={17} aria-hidden="true" />
-            </button>
-            <button type="button" className="icon-button quiet" onClick={toggleTheme} title={isDark ? "Use light theme" : "Use dark theme"} aria-label={isDark ? "Use light theme" : "Use dark theme"}>
-              {isDark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
-            </button>
-            <button type="button" className="icon-button quiet" onClick={onLogout} title="Sign out" aria-label="Sign out">
-              <LogOut size={17} aria-hidden="true" />
-            </button>
-            <button type="button" className="icon-button quiet mobile-close" onClick={onCloseMobile} title="Close conversations" aria-label="Close conversations">
-              <X size={18} aria-hidden="true" />
-            </button>
+        <div className="sidebar-header">
+          <div className="sidebar-title-row">
+            <div className="sidebar-title-copy">
+              <span className="mono-kicker">INBOX</span>
+              <h1>Threads</h1>
+            </div>
+            <div className="sidebar-header-actions">
+              <button
+                type="button"
+                className="v-btn-icon"
+                onClick={onOpenGroup}
+                title="Create group"
+                aria-label="Create group"
+              >
+                <Users size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="v-btn-primary compact"
+                onClick={onOpenSearch}
+                title="New conversation"
+                aria-label="New conversation"
+              >
+                <PencilLine size={14} aria-hidden="true" />
+                <span>New</span>
+              </button>
+              <button
+                type="button"
+                className="v-btn-icon mobile-close"
+                onClick={onCloseMobile}
+                title="Close sidebar"
+                aria-label="Close sidebar"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div className="sidebar-heading">
-          <div>
-            <span className="eyebrow">Messages</span>
-            <h1>Conversations</h1>
-          </div>
-          <button type="button" className="icon-button new-conversation-button" onClick={onOpenSearch} title="New conversation" aria-label="New conversation">
-            <PencilLine size={18} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="sidebar-search-row">
           <div className="sidebar-searchbar" role="search">
-            <Search size={16} aria-hidden="true" />
-            <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={conversationFilter} onChange={(event) => setConversationFilter(event.target.value)} />
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Filter conversations"
+              placeholder="Filter threads…"
+              value={conversationFilter}
+              onChange={(event) => setConversationFilter(event.target.value)}
+            />
             {conversationFilter ? (
-              <button type="button" className="search-clear" onClick={() => setConversationFilter("")} title="Clear search" aria-label="Clear conversation search">
-                <X size={15} aria-hidden="true" />
+              <button
+                type="button"
+                className="search-clear"
+                onClick={() => setConversationFilter("")}
+                title="Clear search"
+                aria-label="Clear conversation search"
+              >
+                <X size={14} aria-hidden="true" />
               </button>
             ) : null}
           </div>
-          <button type="button" className="icon-button quiet group-button" onClick={onOpenGroup} title="Create group" aria-label="Create group">
-            <Users size={18} aria-hidden="true" />
-          </button>
         </div>
 
-        <div className="conversation-list custom-scroll">
-          {conversations.length ? (
-            conversations.map((conversation) => (
+        <div
+          className="sidebar-tabs"
+          role="tablist"
+          aria-label="Filter conversations by type"
+          {...({ focusgroup: "tablist nomemory" })}
+        >
+          {FILTER_TABS.map((tab, index) => {
+            const selected = scope === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => { tabRefs.current[index] = el; }}
+                type="button"
+                role="tab"
+                className="sidebar-tab"
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setScope(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                {...(selected ? { focusgroupstart: "" } : {})}
+              >
+                <span>{tab.label}</span>
+                <span className="tab-count">{counts[tab.id]}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="conversation-list custom-scroll" role="tabpanel" aria-label={`${scope} conversations`}>
+          {scopedConversations.length ? (
+            scopedConversations.map((conversation) => (
               <ConversationItem
                 key={conversation._id}
                 conversation={conversation}
@@ -178,9 +252,13 @@ export default function Sidebar({
             ))
           ) : (
             <div className="empty-state compact">
-              <div className="empty-state-icon"><Search size={19} aria-hidden="true" /></div>
-              <h4>{conversationFilter ? "No conversations found" : "No conversations yet"}</h4>
-              <p>{conversationFilter ? "Try a different name or clear your search." : "Start a private chat or create a group."}</p>
+              <div className="empty-state-icon"><Search size={17} aria-hidden="true" /></div>
+              <h4>{conversationFilter ? "No matching threads" : "No threads yet"}</h4>
+              <p>
+                {conversationFilter
+                  ? "Adjust your filter or clear the search."
+                  : "Start a direct chat or create a group."}
+              </p>
             </div>
           )}
         </div>

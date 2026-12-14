@@ -3,7 +3,7 @@ const multer = require("multer");
 function notFound(req, res) {
   res.status(404).json({
     success: false,
-    message: `Route not found: ${req.method} ${req.originalUrl}`
+    message: "Route not found"
   });
 }
 
@@ -17,14 +17,30 @@ function errorHandler(err, req, res, next) {
     });
   }
 
+  if (err && err.message === "Not allowed by CORS") {
+    return res.status(403).json({
+      success: false,
+      message: "Origin not allowed"
+    });
+  }
+
+  const isProd = process.env.NODE_ENV === "production";
   const statusCode = err.statusCode || 500;
+
+  if (statusCode >= 500) {
+    console.error("[ServerError]", err);
+  }
+
   const payload = {
     success: false,
-    message: err.message || "Internal server error"
+    message:
+      statusCode >= 500 && isProd
+        ? "Internal server error"
+        : err.message || "Internal server error"
   };
 
-  if (err.details) payload.details = err.details;
-  if (process.env.NODE_ENV !== "production" && err.stack) payload.stack = err.stack;
+  if (!isProd && err.details) payload.details = err.details;
+  if (!isProd && err.stack) payload.stack = err.stack;
 
   return res.status(statusCode).json(payload);
 }

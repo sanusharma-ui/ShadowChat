@@ -26,6 +26,11 @@ const {
   toggleReaction,
   markConversationSeen
 } = require("../services/message.service");
+const {
+  assertObjectId,
+  clampString,
+  isAllowedOrigin
+} = require("../utils/security");
 
 function roomForUser(userId) {
   return `user:${userId}`;
@@ -53,17 +58,32 @@ async function getUserConversationIds(userId) {
   return conversations.map((item) => String(item._id));
 }
 
-function buildSocketError(message, details) {
+function buildSocketError(message) {
   return {
     success: false,
-    message,
-    details: details || null
+    message: message || "Request failed"
+  };
+}
+
+function createSocketThrottle(maxEvents, windowMs) {
+  const timestamps = [];
+  return function allow() {
+    const now = Date.now();
+    while (timestamps.length && timestamps[0] <= now - windowMs) {
+      timestamps.shift();
+    }
+    if (timestamps.length >= maxEvents) return false;
+    timestamps.push(now);
+    return true;
   };
 }
 
 async function setupSocket(io, socket, registerCalls) {
   const user = socket.data.user;
   const userRoom = roomForUser(user._id);
+  const allowMessageEvent = createSocketThrottle(30, 10_000);
+  const allowTypingEvent = createSocketThrottle(40, 10_000);
+
   socket.join(userRoom);
   registerCalls(socket);
 
@@ -89,8 +109,9 @@ async function setupSocket(io, socket, registerCalls) {
 
   socket.emit(PRESENCE_UPDATE, presencePayload);
 
-  socket.on("conversation:join", async ({ conversationId }, ack) => {
+  socket.on("conversation:join", async (payload = {}, ack) => {
     try {
+      const conversationId = assertObjectId(payload?.conversationId, "conversationId");
       await ensureParticipant(conversationId, user._id);
       socket.join(roomForConversation(conversationId));
       if (typeof ack === "function") ack({ success: true, conversationId });
@@ -99,13 +120,23 @@ async function setupSocket(io, socket, registerCalls) {
     }
   });
 
-  socket.on("conversation:leave", ({ conversationId }, ack) => {
-    socket.leave(roomForConversation(conversationId));
-    if (typeof ack === "function") ack({ success: true, conversationId });
+  socket.on("conversation:leave", (payload = {}, ack) => {
+    try {
+      const conversationId = assertObjectId(payload?.conversationId, "conversationId");
+      socket.leave(roomForConversation(conversationId));
+      if (typeof ack === "function") ack({ success: true, conversationId });
+    } catch (error) {
+      if (typeof ack === "function") ack(buildSocketError(error.message));
+    }
   });
 
-  socket.on(TYPING_START, async ({ conversationId }, ack) => {
+  socket.on(TYPING_START, async (payload = {}, ack) => {
     try {
+      if (!allowTypingEvent()) {
+        if (typeof ack === "function") ack(buildSocketError("Rate limit exceeded"));
+        return;
+      }
+      const conversationId = assertObjectId(payload?.conversationId, "conversationId");
       await ensureParticipant(conversationId, user._id);
       socket.to(roomForConversation(conversationId)).emit(TYPING_START, {
         conversationId,
@@ -122,8 +153,13 @@ async function setupSocket(io, socket, registerCalls) {
     }
   });
 
-  socket.on(TYPING_STOP, async ({ conversationId }, ack) => {
+  socket.on(TYPING_STOP, async (payload = {}, ack) => {
     try {
+      if (!allowTypingEvent()) {
+        if (typeof ack === "function") ack(buildSocketError("Rate limit exceeded"));
+        return;
+      }
+      const conversationId = assertObjectId(payload?.conversationId, "conversationId");
       await ensureParticipant(conversationId, user._id);
       socket.to(roomForConversation(conversationId)).emit(TYPING_STOP, {
         conversationId,
@@ -135,27 +171,42 @@ async function setupSocket(io, socket, registerCalls) {
     }
   });
 
-  socket.on("message:send", async (payload, ack) => {
+  socket.on("message:send", async (payload = {}, ack) => {
     try {
+      if (!allowMessageEvent()) {
+        if (typeof ack === "function") ack(buildSocketError("You are sending messages too fast"));
+        return;
+      }
+      const conversationId = assertObjectId(payload?.conversationId, "conversationId");
+      const replyToId = payload?.replyToId ? assertObjectId(payload.replyToId, "replyToId") : null;
+      const text = clampString(String(payload?.text || ""), 4000, "Message text");
+
       const message = await createMessage({
-        conversationId: payload.conversationId,
+        conversationId,
         senderId: user._id,
-        type: payload.type || "text",
-        text: payload.text || "",
-        attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
-        replyToId: payload.replyToId || null,
-        meta: payload.meta || {}
+        type: "text",
+        text,
+        attachments: [],
+        replyToId,
+        meta: {}
       });
 
-      await emitToConversationParticipants(io, payload.conversationId, MESSAGE_NEW, message);
+      await emitToConversationParticipants(io, conversationId, MESSAGE_NEW, message);
       if (typeof ack === "function") ack({ success: true, data: message });
     } catch (error) {
       if (typeof ack === "function") ack(buildSocketError(error.message));
     }
   });
 
-  socket.on("message:edit", async ({ messageId, text }, ack) => {
+  socket.on("message:edit", async (payload = {}, ack) => {
     try {
+      if (!allowMessageEvent()) {
+        if (typeof ack === "function") ack(buildSocketError("Rate limit exceeded"));
+        return;
+      }
+      const messageId = assertObjectId(payload?.messageId, "messageId");
+      const text = clampString(payload?.text, 4000, "Message text");
+
       const message = await editMessage({
         messageId,
         userId: user._id,
@@ -168,8 +219,13 @@ async function setupSocket(io, socket, registerCalls) {
     }
   });
 
-  socket.on("message:delete", async ({ messageId }, ack) => {
+  socket.on("message:delete", async (payload = {}, ack) => {
     try {
+      if (!allowMessageEvent()) {
+        if (typeof ack === "function") ack(buildSocketError("Rate limit exceeded"));
+        return;
+      }
+      const messageId = assertObjectId(payload?.messageId, "messageId");
       const message = await deleteMessage({
         messageId,
         userId: user._id
@@ -181,8 +237,15 @@ async function setupSocket(io, socket, registerCalls) {
     }
   });
 
-  socket.on("message:react", async ({ messageId, emoji }, ack) => {
+  socket.on("message:react", async (payload = {}, ack) => {
     try {
+      if (!allowMessageEvent()) {
+        if (typeof ack === "function") ack(buildSocketError("Rate limit exceeded"));
+        return;
+      }
+      const messageId = assertObjectId(payload?.messageId, "messageId");
+      const emoji = clampString(String(payload?.emoji || ""), 16, "Emoji");
+
       const message = await toggleReaction({
         messageId,
         userId: user._id,
@@ -195,16 +258,19 @@ async function setupSocket(io, socket, registerCalls) {
     }
   });
 
-  socket.on("message:seen", async ({ conversationId, messageId }, ack) => {
+  socket.on("message:seen", async (payload = {}, ack) => {
     try {
+      const conversationId = assertObjectId(payload?.conversationId, "conversationId");
+      const messageId = payload?.messageId ? assertObjectId(payload.messageId, "messageId") : null;
+
       const result = await markConversationSeen({
         conversationId,
         userId: user._id,
-        messageId: messageId || null
+        messageId
       });
       await emitToConversationParticipants(io, conversationId, MESSAGE_SEEN, {
         conversationId,
-        messageId: messageId || null,
+        messageId,
         userId: String(user._id),
         modifiedCount: result.modifiedCount
       });
@@ -246,11 +312,12 @@ async function setupSocket(io, socket, registerCalls) {
 
 function initSocketServer(httpServer) {
   const io = new Server(httpServer, {
+    maxHttpBufferSize: 100 * 1024,
     cors: {
       origin(origin, callback) {
-        if (!origin) return callback(null, true);
-        if (env.clientOrigins.includes(origin)) return callback(null, true);
-        if (origin.includes("localhost")) return callback(null, true);
+        if (isAllowedOrigin(origin, env.clientOrigins, env.nodeEnv)) {
+          return callback(null, true);
+        }
         return callback(new Error("Not allowed by CORS"));
       },
       methods: ["GET", "POST"],
@@ -265,7 +332,7 @@ function initSocketServer(httpServer) {
         socket.handshake.headers?.authorization?.replace(/^Bearer\s+/i, "") ||
         "";
 
-      if (!token) return next(new Error("Missing Firebase auth token"));
+      if (!token) return next(new Error("Missing authentication token"));
 
       const decoded = await getAuth().verifyIdToken(token, env.checkRevokedTokens);
       const user = await syncUserFromFirebase(decoded);
@@ -273,7 +340,7 @@ function initSocketServer(httpServer) {
       socket.data.firebaseUser = decoded;
       socket.data.user = user;
       return next();
-    } catch (error) {
+    } catch {
       return next(new Error("Socket authentication failed"));
     }
   });
@@ -298,5 +365,3 @@ module.exports = {
   roomForConversation,
   emitToConversationParticipants
 };
-
-

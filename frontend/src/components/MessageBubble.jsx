@@ -15,8 +15,19 @@ import { formatTime } from "../utils/chat";
 
 const quickReactions = ["❤️", "🔥", "😂", "👍", "😮", "🎉"];
 
+function isSafeUrl(url) {
+  if (!url || typeof url !== "string") return false;
+  if (url.startsWith("/") && !url.startsWith("//")) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function AttachmentPreview({ attachment, messageType }) {
-  if (!attachment?.url) return null;
+  if (!attachment?.url || !isSafeUrl(attachment.url)) return null;
 
   if (messageType === "image") {
     return <img className="message-image" src={attachment.url} alt={attachment.fileName || "Image attachment"} loading="lazy" />;
@@ -29,7 +40,7 @@ function AttachmentPreview({ attachment, messageType }) {
   }
 
   return (
-    <a className="file-chip" href={attachment.url} target="_blank" rel="noreferrer">
+    <a className="file-chip" href={attachment.url} target="_blank" rel="noopener noreferrer">
       <span className="file-icon"><FileText size={17} aria-hidden="true" /></span>
       <span>{attachment.fileName || "Open attachment"}</span>
     </a>

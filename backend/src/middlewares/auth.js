@@ -5,9 +5,12 @@ const env = require("../config/env");
 
 function extractBearerToken(req) {
   const authHeader = req.headers.authorization || req.headers.Authorization || "";
-  if (authHeader.startsWith("Bearer ")) return authHeader.slice(7).trim();
-  if (req.headers["x-firebase-token"]) return String(req.headers["x-firebase-token"]).trim();
-  if (req.body && typeof req.body.idToken === "string") return req.body.idToken.trim();
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7).trim();
+  }
+  if (typeof req.headers["x-firebase-token"] === "string") {
+    return req.headers["x-firebase-token"].trim();
+  }
   return "";
 }
 
@@ -23,8 +26,8 @@ async function protect(req, res, next) {
     req.firebaseUser = decoded;
     req.user = user;
     return next();
-  } catch (error) {
-    return next(new HttpError(401, "Invalid or expired Firebase token", error.message));
+  } catch {
+    return next(new HttpError(401, "Invalid or expired authentication token"));
   }
 }
 
