@@ -171,7 +171,13 @@ export default function ProfilePanel({ open, profile, onClose, onSave, onResendV
               <input
                 value={form.username}
                 onChange={(e) => setForm((prev) => ({ ...prev, username: e.target.value }))}
+                minLength={3}
+                maxLength={30}
+                pattern="[A-Za-z0-9._-]{3,30}"
+                title="Use 3–30 letters, numbers, periods, underscores or hyphens."
+                required
               />
+              <small>3–30 letters, numbers, periods, underscores or hyphens. Usernames are lowercase.</small>
             </label>
 
             <label className="input-wrap">

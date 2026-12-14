@@ -65,7 +65,7 @@ export default function AuthShell({ title, subtitle, children, footer }) {
             </div>
 
             <p className="brand-credit">
-              REACT · NODE.JS · MONGODB · SOCKET.IO
+              
             </p>
           </section>
 

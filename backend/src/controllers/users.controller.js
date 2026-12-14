@@ -1,7 +1,6 @@
 const asyncHandler = require("../utils/asyncHandler");
 const HttpError = require("../utils/httpError");
 const User = require("../models/User");
-const { generateUniqueUsername } = require("../services/auth.service");
 const { assertObjectId, clampString, validateSafeUrl } = require("../utils/security");
 
 const USERNAME_REGEX = /^[a-z0-9._-]{3,30}$/;
@@ -31,7 +30,9 @@ const searchUsers = asyncHandler(async (req, res) => {
   const query = clampString(String(req.query.q || ""), 64, "Search query");
   if (!query) throw new HttpError(400, "Search query is required");
 
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const searchTerm = query.startsWith("@") ? query.slice(1) : query;
+  if (!searchTerm) throw new HttpError(400, "Search query is required");
+  const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const regex = new RegExp(escaped, "i");
 
   const users = await User.find({
@@ -84,7 +85,7 @@ const updateMe = asyncHandler(async (req, res) => {
     updates.settings = nextSettings;
   }
 
-  if (typeof payload.username === "string" && payload.username.trim()) {
+  if (payload.username !== undefined) {
     const normalized = clampString(payload.username, 30, "Username").toLowerCase();
     if (!USERNAME_REGEX.test(normalized)) {
       throw new HttpError(400, "Username must be 3-30 characters (letters, numbers, ., _, -)");
@@ -96,16 +97,23 @@ const updateMe = asyncHandler(async (req, res) => {
     }).select("_id");
 
     if (taken) {
-      updates.username = await generateUniqueUsername(normalized);
-    } else {
-      updates.username = normalized;
+      throw new HttpError(409, "This username is already taken. Please choose another.");
     }
+    updates.username = normalized;
   }
 
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, {
-    new: true,
-    runValidators: true
-  });
+  let user;
+  try {
+    user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, {
+      new: true,
+      runValidators: true
+    });
+  } catch (error) {
+    if (error.code === 11000 && error.keyPattern?.username) {
+      throw new HttpError(409, "This username is already taken. Please choose another.");
+    }
+    throw error;
+  }
 
   res.json({
     success: true,

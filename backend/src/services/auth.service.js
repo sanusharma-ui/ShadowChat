@@ -23,7 +23,8 @@ async function generateUniqueUsername(seed) {
     const exists = await User.exists({ username: candidate });
     if (!exists) return candidate;
     suffix += 1;
-    candidate = `${base}_${suffix}`.slice(0, 24);
+    const suffixText = `_${suffix}`;
+    candidate = `${base.slice(0, 24 - suffixText.length)}${suffixText}`;
   }
 }
 
